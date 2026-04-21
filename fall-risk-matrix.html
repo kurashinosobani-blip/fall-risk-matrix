@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>転倒リスク評価マトリックス</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Yu Gothic',sans-serif;background:#f5f4f0;color:#1a1a18;min-height:100vh;}
+header{background:#fff;border-bottom:0.5px solid #d3d1c7;padding:14px 20px;position:sticky;top:0;z-index:100;}
+header h1{font-size:16px;font-weight:500;color:#1a1a18;}
+header p{font-size:11px;color:#888780;margin-top:2px;}
+main{max-width:820px;margin:0 auto;padding:20px 16px 60px;}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px;}
+button{font-family:inherit;}
+.tb{padding:7px 16px;border:0.5px solid #d3d1c7;border-radius:8px;background:transparent;color:#888780;font-size:13px;cursor:pointer;}
+.tb.act{background:#f1efe8;color:#1a1a18;font-weight:500;border-color:#b4b2a9;}
+/* Matrix */
+.mc{width:52px;height:54px;border:0.5px solid;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;border-radius:5px;user-select:none;transition:transform 0.12s;flex-shrink:0;}
+.mc:hover{transform:scale(1.1);}
+.mc.sel{box-shadow:0 0 0 2px #1a1a18;}
+.mhdr{display:flex;flex-direction:column;align-items:center;justify-content:center;height:66px;cursor:pointer;border-radius:5px;gap:3px;transition:background 0.1s;padding:4px 2px;text-decoration:none;}
+.mhdr:hover{background:#f1efe8;}
+.rhdr{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;padding-right:10px;height:54px;cursor:pointer;border-radius:5px;gap:2px;transition:background 0.1s;}
+.rhdr:hover{background:#f1efe8;}
+/* Cards */
+.rcard{border:0.5px solid #d3d1c7;border-radius:12px;padding:14px 16px;background:#fff;transition:box-shadow 0.25s,border-color 0.25s;}
+.rcard.hl{border-color:#888780;box-shadow:0 0 0 2px #d3d1c7;}
+.tag{display:inline-block;padding:3px 9px;border-radius:8px;font-size:11px;margin:2px 2px 2px 0;}
+.gh{font-size:12px;font-weight:500;color:#888780;margin:1.25rem 0 8px;padding-bottom:5px;border-bottom:0.5px solid #d3d1c7;}
+.lnk{background:transparent;border:0.5px solid #d3d1c7;border-radius:8px;padding:5px 12px;font-size:12px;color:#888780;cursor:pointer;font-family:inherit;}
+.lnk:hover{background:#f1efe8;}
+.det{margin-top:1.25rem;display:none;border:0.5px solid #d3d1c7;border-radius:12px;padding:1rem 1.25rem;background:#f5f4f0;}
+/* Responsive */
+@media(max-width:600px){
+  .mhdr{width:44px;padding:3px 1px;}
+  .mc{width:44px;}
+  #mw{grid-template-columns:96px repeat(8,44px)!important;}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>転倒リスク評価マトリックス</h1>
+  <p>認知症度 × 寝たきり度　｜　くらしのそばに</p>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tb act" id="tb0" onclick="showTab(0)">転倒リスク表</button>
+    <button class="tb" id="tb1" onclick="showTab(1)">寝たきり度</button>
+    <button class="tb" id="tb2" onclick="showTab(2)">認知症度</button>
+  </div>
+  <div id="p0"></div>
+  <div id="p1" style="display:none;"></div>
+  <div id="p2" style="display:none;"></div>
+</main>
+
+<script>
+const RC=[
+  {bg:'#EAF3DE',tx:'#3B6D11',bd:'#639922',label:'低リスク'},
+  {bg:'#FAEEDA',tx:'#854F0B',bd:'#BA7517',label:'中リスク'},
+  {bg:'#FAECE7',tx:'#993C1D',bd:'#D85A30',label:'高リスク'},
+  {bg:'#FCEBEB',tx:'#A32D2D',bd:'#E24B4A',label:'超高リスク'},
+];
+const ROWS=['なし','Ⅰ','Ⅱa','Ⅱb','Ⅲa','Ⅲb','Ⅳ','M'];
+const COLS=['J1','J2','A1','A2','B1','B2','C1','C2'];
+const DEM_S={'なし':'認知症なし','Ⅰ':'在宅自立','Ⅱa':'家庭外に問題','Ⅱb':'家庭内にも問題','Ⅲa':'日中に介護要','Ⅲb':'夜間も介護要','Ⅳ':'常時介護','M':'専門医療要'};
+const MOB_S={J1:'独立外出可',J2:'外出困難',A1:'外出要介助',A2:'日中屋内多',B1:'移乗自立',B2:'移乗介助要',C1:'体位変換可',C2:'全介助臥床'};
+const MX=[[1,1,1,1,1,0,0,0],[1,2,2,1,1,1,0,0],[2,3,3,2,2,1,0,0],[2,3,3,3,2,1,0,0],[3,3,3,3,2,1,0,0],[3,3,3,2,2,1,0,0],[2,3,2,2,1,1,0,0],[3,3,3,3,2,1,0,0]];
+const FAC=[
+  ['臥床時間が長く転倒機会は少ない','移乗・体位変換時は注意が必要'],
+  ['筋力・バランス機能の低下','起立性低血圧・疾患由来のめまい','薬剤の影響（降圧剤・利尿剤・睡眠薬等）'],
+  ['危険認識の低下','衝動的な起立・自己移動企図','環境変化への対応困難','介助を待てない行動パターン'],
+  ['BPSD（夜間徘徊・興奮・無目的歩行）','制止・コールが無効','深夜の独歩企図','危険回避能力の著しい低下'],
+];
+const OBS=[
+  ['褥瘡・廃用症候群の観察を優先','移乗時の端坐位安定性'],
+  ['起立時のふらつき・頻度','服薬状況と転倒時間帯の照合','歩行補助具・靴の状態'],
+  ['コール未使用の自己移動の頻度','夜間の動き','移動前後の声かけ反応'],
+  ['夜間覚醒・行動のパターンと時間帯','BPSDのトリガー・出現頻度','1日の歩行量と安全性'],
+];
+const INT=[
+  ['定期的な体位変換（褥瘡予防を優先）','安全な移乗方法の統一・周知'],
+  ['環境整備（滑り止め・障害物除去）','起立性低血圧対策','筋力・バランス維持運動の導入'],
+  ['離床センサー・センサーマット検討','夜間見回り回数の増加','ベッド高さ・サイドレールの調整'],
+  ['センサーマット必須・アラート確認体制整備','夜間定時見回り（2時間ごと）','BPSDへのチームアプローチ（環境・薬剤・ケア調整）'],
+];
+const MOB=[
+  {rank:'J1',group:'J',gl:'準寝たきり（外出可）',lv:1,desc:'障害はあるが日常生活はほぼ自立。独力で外出する',tags:['独立外出可','ADL概ね自立'],risk:'疲労・段差・滑りやすい床による転倒に注意'},
+  {rank:'J2',group:'J',gl:'準寝たきり（外出困難）',lv:1,desc:'屋内の日常生活はほぼ自立。外出には何らかの介助を要する',tags:['屋内自立','外出要介助'],risk:'玄関段差・外出時の転倒リスク。外出時は付き添いを'},
+  {rank:'A1',group:'A',gl:'要介助（屋内概ね自立）',lv:2,desc:'屋内は概ね自立。介助なしに外出しない（日中は屋内中心）',tags:['屋内概ね自立','外出非自立'],risk:'立ち上がり・歩行時の筋力・バランス低下に注意'},
+  {rank:'A2',group:'A',gl:'要介助（基本動作に介助）',lv:2,desc:'トイレ・食事・洗面などの基本的生活行為に介助が必要',tags:['日常介助必要','屋内生活中心'],risk:'トイレ移動・立ち上がり時の転倒リスクあり。介助の統一が重要'},
+  {rank:'B1',group:'B',gl:'準臥床（移乗自立）',lv:2,desc:'日中の主な生活の場はいすまたは床上。車椅子移乗は自力で行える',tags:['車椅子自立移乗','日中臥床多い'],risk:'車椅子移乗時のバランス崩れに注意。自己移乗の安全確認を'},
+  {rank:'B2',group:'B',gl:'準臥床（移乗介助）',lv:2,desc:'車椅子への移乗に一部〜全介助を要する',tags:['移乗要介助','座位保持可'],risk:'移乗介助時の転落・接触事故に注意。介助技術の統一が重要'},
+  {rank:'C1',group:'C',gl:'臥床（自力体位変換可）',lv:0,desc:'1日中ベッド上で過ごす。自力で体位を変えることができる',tags:['ベッド上生活','体位変換自立'],risk:'転倒機会は少ない。ベッド端からの転落・コール無使用の起き上がりに注意'},
+  {rank:'C2',group:'C',gl:'寝たきり（全介助）',lv:0,desc:'排泄・食事・着替えは全介助。体位変換も介助が必要',tags:['全介助','体位変換介助'],risk:'転倒機会は極めて少ない。転落・スキンテアの予防を優先'},
+];
+const GN={J:'J区分：準寝たきり（外出〜屋内）',A:'A区分：準寝たきり（要介助）',B:'B区分：準臥床（いす・床上生活）',C:'C区分：臥床（ベッド上）'};
+const DEM=[
+  {rank:'なし',sec:'正常',lv:0,desc:'認知症なし。日常生活・社会生活は自立している',syms:['判断力正常','見当識良好'],risk:'身体的要因のみで転倒リスクを評価する'},
+  {rank:'Ⅰ',sec:'軽度',lv:1,desc:'認知症はあるが、家庭内・社会的にほぼ自立している',syms:['軽度のもの忘れ','日常会話は成立'],risk:'複雑な環境変化・夜間に危険認識が低下しやすい'},
+  {rank:'Ⅱa',sec:'中等度',lv:2,desc:'家庭外で問題行動が見られる。注意があれば自立できる',syms:['外出時に道に迷う','約束・予定を忘れる','物の置き場所を忘れる'],risk:'慣れない場所でのリスクが高い。外出時の見守りが重要'},
+  {rank:'Ⅱb',sec:'中等度',lv:2,desc:'家庭内でも問題行動が見られる。注意があれば自立できる',syms:['自宅内で迷う','火の消し忘れ','夜中に起き出す'],risk:'自宅内での一人歩き・夜間の動きに注意が必要'},
+  {rank:'Ⅲa',sec:'重度',lv:3,desc:'日中を中心に問題行動が見られ、介護が必要',syms:['日中の徘徊','着替え・排泄の失敗','暴言・拒否行動'],risk:'日中の自己移動が最大の転倒要因。センサーマット検討を'},
+  {rank:'Ⅲb',sec:'重度',lv:3,desc:'夜間を中心に問題行動が見られ、介護が必要',syms:['夜間の徘徊','夜間せん妄','昼夜逆転'],risk:'夜間帯の独歩が最大の危険。夜間見回りと環境整備は必須'},
+  {rank:'Ⅳ',sec:'最重度',lv:3,desc:'問題行動が頻繁で常時介護が必要。意思疎通が困難',syms:['意思疎通困難','常時見守り必要','ADL全般に介助'],risk:'動こうとする残存能力と高度認知症の組み合わせに注意'},
+  {rank:'M',sec:'最重度',lv:3,desc:'著しい精神症状・重篤な身体疾患を合併し専門医療が必要',syms:['激しいBPSD（興奮・妄想・幻覚）','身体疾患の急性増悪'],risk:'急激な行動変化に対応できる環境と体制を整備する'},
+];
+
+function badge(rank,lv){const c=RC[lv];return `<span style="background:${c.bg};color:${c.tx};border:0.5px solid ${c.bd};padding:3px 12px;border-radius:8px;font-size:13px;font-weight:500;">${rank}</span>`;}
+function mkList(arr){return arr.map(s=>`<p style="font-size:13px;color:#1a1a18;margin:0 0 5px;">• ${s}</p>`).join('');}
+
+(function(){
+  const p=document.getElementById('p0');
+  p.innerHTML=`
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px;font-size:12px;color:#888780;">
+      ${RC.map(c=>`<span style="display:flex;align-items:center;gap:5px;"><span style="width:12px;height:12px;border-radius:3px;background:${c.bg};border:0.5px solid ${c.bd};display:inline-block;"></span>${c.label}</span>`).join('')}
+    </div>
+    <p style="font-size:11px;color:#b4b2a9;margin-bottom:10px;">列ヘッダー → 寝たきり度タブ　行ヘッダー → 認知症度タブ　セル → 詳細パネル</p>
+    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
+      <div id="mw" style="display:grid;grid-template-columns:104px repeat(8,52px);gap:3px;min-width:524px;"></div>
+    </div>
+    <div class="det" id="det"></div>
+  `;
+  const mw=document.getElementById('mw');
+  const cn=document.createElement('div');
+  cn.style.cssText='display:flex;align-items:flex-end;justify-content:flex-end;padding-right:10px;padding-bottom:6px;font-size:10px;color:#b4b2a9;line-height:1.4;text-align:right;';
+  cn.innerHTML='↓認知症<br>寝たきり→';
+  mw.appendChild(cn);
+  COLS.forEach(col=>{
+    const h=document.createElement('div');
+    h.className='mhdr';
+    h.title=col+'の詳細へ';
+    h.innerHTML=`<span style="font-size:12px;font-weight:500;color:#1a1a18;">${col}</span><span style="font-size:10px;color:#888780;text-align:center;line-height:1.3;">${MOB_S[col]}</span>`;
+    h.onclick=()=>gotoCard(1,col);
+    mw.appendChild(h);
+  });
+  let sel=null;
+  ROWS.forEach((row,ri)=>{
+    const rh=document.createElement('div');
+    rh.className='rhdr';
+    rh.title=row+'の詳細へ';
+    rh.innerHTML=`<span style="font-size:12px;font-weight:500;color:#1a1a18;">${row}</span><span style="font-size:10px;color:#888780;text-align:right;line-height:1.3;">${DEM_S[row]}</span>`;
+    rh.onclick=()=>gotoCard(2,row);
+    mw.appendChild(rh);
+    COLS.forEach((col,ci)=>{
+      const lv=MX[ri][ci];const c=RC[lv];
+      const cell=document.createElement('div');
+      cell.className='mc';
+      cell.style.cssText=`background:${c.bg};color:${c.tx};border-color:${c.bd};`;
+      cell.textContent=['低','中','高','最高'][lv];
+      cell.onclick=()=>{
+        if(sel)sel.classList.remove('sel');
+        sel=cell;cell.classList.add('sel');
+        showDet(ri,ci,lv);
+      };
+      mw.appendChild(cell);
+    });
+  });
+})();
+
+function showDet(ri,ci,lv){
+  const c=RC[lv];const det=document.getElementById('det');
+  det.style.display='block';
+  det.innerHTML=`
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      ${badge(c.label,lv)}
+      <span style="font-size:14px;font-weight:500;color:#1a1a18;">認知症 ${ROWS[ri]} × ${COLS[ci]}</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      <button class="lnk" onclick="gotoCard(2,'${ROWS[ri]}')">${ROWS[ri]} の認知症度を見る →</button>
+      <button class="lnk" onclick="gotoCard(1,'${COLS[ci]}')">${COLS[ci]} の寝たきり度を見る →</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;">
+      <div><p style="font-size:12px;font-weight:500;color:#888780;margin:0 0 6px;">主な転倒要因</p>${mkList(FAC[lv])}</div>
+      <div><p style="font-size:12px;font-weight:500;color:#888780;margin:0 0 6px;">観察ポイント</p>${mkList(OBS[lv])}</div>
+      <div><p style="font-size:12px;font-weight:500;color:#888780;margin:0 0 6px;">介入のヒント</p>${mkList(INT[lv])}</div>
+    </div>
+  `;
+  det.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+(function(){
+  const p=document.getElementById('p1');
+  let h='';
+  ['J','A','B','C'].forEach(g=>{
+    h+=`<p class="gh">${GN[g]}</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:4px;">`;
+    MOB.filter(m=>m.group===g).forEach(m=>{
+      const c=RC[m.lv];
+      h+=`<div class="rcard" id="mc-${m.rank}">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">${badge(m.rank,m.lv)}<span style="font-size:13px;font-weight:500;color:#1a1a18;">${m.gl}</span></div>
+        <p style="font-size:13px;color:#1a1a18;margin:0 0 8px;">${m.desc}</p>
+        <div style="margin-bottom:8px;">${m.tags.map(t=>`<span class="tag" style="background:${c.bg};color:${c.tx};">${t}</span>`).join('')}</div>
+        <p style="font-size:12px;color:#888780;margin:0;"><span style="font-weight:500;">転倒リスク観点：</span>${m.risk}</p>
+      </div>`;
+    });
+    h+=`</div>`;
+  });
+  p.innerHTML=h;
+})();
+
+(function(){
+  const p=document.getElementById('p2');
+  let h='';
+  ['正常','軽度','中等度','重度','最重度'].forEach(sec=>{
+    const items=DEM.filter(d=>d.sec===sec);
+    if(!items.length)return;
+    h+=`<p class="gh">${sec}</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;margin-bottom:4px;">`;
+    items.forEach(d=>{
+      const c=RC[d.lv];
+      h+=`<div class="rcard" id="dc-${d.rank}">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">${badge(d.rank,d.lv)}<span style="font-size:12px;color:#888780;">${d.sec}</span></div>
+        <p style="font-size:13px;color:#1a1a18;margin:0 0 8px;">${d.desc}</p>
+        <div style="margin-bottom:8px;">${d.syms.map(s=>`<span class="tag" style="background:${c.bg};color:${c.tx};">${s}</span>`).join('')}</div>
+        <p style="font-size:12px;color:#888780;margin:0;"><span style="font-weight:500;">転倒への影響：</span>${d.risk}</p>
+      </div>`;
+    });
+    h+=`</div>`;
+  });
+  p.innerHTML=h;
+})();
+
+function showTab(n){
+  [0,1,2].forEach(i=>{
+    document.getElementById('p'+i).style.display=i===n?'block':'none';
+    document.getElementById('tb'+i).classList.toggle('act',i===n);
+  });
+}
+
+function gotoCard(tab,rank){
+  showTab(tab);
+  const el=document.getElementById((tab===1?'mc-':'dc-')+rank);
+  if(el){
+    document.querySelectorAll('.rcard.hl').forEach(e=>e.classList.remove('hl'));
+    el.classList.add('hl');
+    setTimeout(()=>el.scrollIntoView({behavior:'smooth',block:'center'}),60);
+    setTimeout(()=>el.classList.remove('hl'),2000);
+  }
+}
+</script>
+</body>
+</html>
